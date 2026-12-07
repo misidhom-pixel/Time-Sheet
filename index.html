@@ -43,6 +43,7 @@
     <option value="2">من 21 إلى 5</option>
   </select>
   <button onclick="printSheet()">طباعة / PDF</button>
+  <button onclick="printPrev()">المدة السابقة</button>
   <button onclick="printNext()">المدة التالية</button>
   <div style="width:100%;font-size:13px">اضغط على أي يوم لتغييره بين حضور وإجازة. الشهر المختار هو شهر بداية الفترة.</div>
 </div>
@@ -121,6 +122,16 @@ function printNext() {
     build();
   }
   printSheet();
+}
+
+// الفترة اللي قبل المعروضة، من غير ما تغير ترتيب "المدة التالية"
+function printPrev() {
+  if (!$('month').value) return;
+  const n = selectedIndex() - 1;
+  $('month').value = `${Math.floor(n / 24)}-${String(Math.floor((n % 24) / 2) + 1).padStart(2,'0')}`;
+  $('period').value = String(n % 2 + 1);
+  build();
+  window.print();
 }
 
 // اختيار الفترة الحالية تلقائياً
