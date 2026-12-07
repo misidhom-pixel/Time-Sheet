@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كشف الحضور</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Arial, Tahoma, sans-serif; margin: 0; padding: 10px; background: #ddd; color: #000; }
+  .controls { max-width: 210mm; margin: 0 auto 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .controls input, .controls select, .controls button { font-size: 16px; padding: 6px; }
+  .page { background: #fff; max-width: 210mm; min-height: 280mm; margin: auto; padding: 5mm; }
+  .frame { border: 4px solid #000; outline: 1px solid #000; outline-offset: 3px; min-height: 270mm; padding: 12mm 4mm; text-align: center; }
+  h2 { margin: 0 0 8px; font-size: 20px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 18px; border: 3px double #000; }
+  th, td { border: 1px solid #000; padding: 4px 2px; font-size: 14px; font-weight: bold; height: 28px; }
+  th, tr.off td, tfoot td { background: #c9ced6; }
+  th { font-size: 17px; border-bottom: 3px double #000; }
+  tfoot td { height: 48px; border-top: 3px double #000; }
+  tbody tr { cursor: pointer; }
+  .sign { margin-top: 18mm; }
+  @page { size: A4; margin: 6mm; }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .controls { display: none; }
+    .page { padding: 2mm; min-height: 0; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<div class="controls">
+  <input id="name" value="مايكل البير" placeholder="الاسم">
+  <input id="company" value="شركة بحر احمر" placeholder="الشركة">
+  <input id="month" type="month">
+  <select id="period">
+    <option value="1">من 6 إلى 20</option>
+    <option value="2">من 21 إلى 5</option>
+  </select>
+  <button onclick="printSheet()">طباعة / PDF</button>
+  <button onclick="printNext()">المدة التالية</button>
+  <div style="width:100%;font-size:13px">اضغط على أي يوم لتغييره بين حضور وإجازة. الشهر المختار هو شهر بداية الفترة.</div>
+</div>
+
+<div class="page"><div class="frame">
+  <h2 id="title"></h2>
+  <h2 id="range"></h2>
+  <table>
+    <thead><tr><th>مسلسل</th><th>اليوم</th><th>التاريخ</th><th>حضور</th><th>اجازة</th><th>اضافي</th></tr></thead>
+    <tbody id="rows"></tbody>
+    <tfoot><tr><td></td><td></td><td></td><td id="tp"></td><td id="to"></td><td id="te"></td></tr></tfoot>
+  </table>
+  <div class="sign"></div>
+</div></div>
+
+<script>
+const DAYS = ['الاحد','الاثنين','الثلاثاء','الاربعاء','الخميس','الجمعة','السبت'];
+const EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const AR = ['يناير','فبراير','مارس','ابريل','مايو','يونيو','يوليو','اغسطس','سبتمبر','اكتوبر','نوفمبر','ديسمبر'];
+const $ = id => document.getElementById(id);
+let days = [];
+
+const arDate = d => `${String(d.getDate()).padStart(2,'0')}-${AR[d.getMonth()]}-${d.getFullYear()}`;
+
+function build() {
+  if (!$('month').value) return;
+  const [y, m] = $('month').value.split('-').map(Number);
+  const first = $('period').value === '1';
+  const start = new Date(y, m - 1, first ? 6 : 21);
+  const end = first ? new Date(y, m - 1, 20) : new Date(y, m, 5);
+  days = [];
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1))
+    days.push({ date: new Date(d), off: d.getDay() === 5 }); // الجمعة اجازة
+  $('range').textContent = `من ${arDate(start)} الي ${arDate(end)}`;
+  render();
+}
+
+function render() {
+  $('title').textContent = `${$('name').value} - ${$('company').value}`;
+  $('rows').innerHTML = '';
+  days.forEach((x, i) => {
+    const d = x.date;
+    const tr = document.createElement('tr');
+    if (x.off) tr.className = 'off';
+    [i + 1, DAYS[d.getDay()], `${d.getDate()}-${EN[d.getMonth()]}-${d.getFullYear()}`,
+     x.off ? '' : 'حضور', x.off ? 'اجازة' : '', x.off ? '' : 1]
+      .forEach(v => tr.insertCell().textContent = v);
+    tr.onclick = () => { x.off = !x.off; render(); };
+    $('rows').appendChild(tr);
+  });
+  const present = days.filter(x => !x.off).length;
+  $('tp').textContent = present;
+  $('to').textContent = days.length - present;
+  $('te').textContent = present;
+}
+
+// رقم تسلسلي لكل فترة، وبنحفظ آخر فترة اتطبعت
+const KEY = 'lastPrintedPeriod';
+function selectedIndex() {
+  const [y, m] = $('month').value.split('-').map(Number);
+  return y * 24 + (m - 1) * 2 + Number($('period').value) - 1;
+}
+function printSheet() {
+  if (!$('month').value) return;
+  try { localStorage.setItem(KEY, selectedIndex()); } catch (e) {}
+  window.print();
+}
+function printNext() {
+  let last = null;
+  try { last = localStorage.getItem(KEY); } catch (e) {}
+  if (last === null) showCurrent();   // أول مرة: الفترة الحالية
+  else {
+    const n = Number(last) + 1;
+    $('month').value = `${Math.floor(n / 24)}-${String(Math.floor((n % 24) / 2) + 1).padStart(2,'0')}`;
+    $('period').value = String(n % 2 + 1);
+    build();
+  }
+  printSheet();
+}
+
+// اختيار الفترة الحالية تلقائياً
+function showCurrent() {
+const now = new Date();
+const day = now.getDate();
+const base = new Date(now.getFullYear(), now.getMonth() - (day <= 5 ? 1 : 0), 1);
+$('month').value = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2,'0')}`;
+$('period').value = day >= 6 && day <= 20 ? '1' : '2';
+build();
+}
+
+$('month').onchange = $('period').onchange = build;
+$('name').oninput = $('company').oninput = render;
+showCurrent();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
