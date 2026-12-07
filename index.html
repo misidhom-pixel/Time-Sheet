@@ -22,12 +22,28 @@
   th { font-size: 17px; border-bottom: 3px double #000; }
   tfoot td { height: 48px; border-top: 3px double #000; }
   tbody tr { cursor: pointer; }
-  .sign { margin-top: 18mm; }
+  .sign { margin-top: 14mm; padding: 0 10mm; text-align: left; font-size: 18px; font-weight: bold; }
+  .controls input, .controls select { flex: 1 1 140px; min-width: 0; }
+  .controls button { min-height: 48px; font-weight: bold; border: 1px solid #1f3a5f; border-radius: 8px; background: #fff; color: #1f3a5f; }
+  .nav { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .controls button.print { width: 100%; background: #1f3a5f; color: #fff; font-size: 18px; }
+  td:nth-child(3) { white-space: nowrap; }
+  @media screen and (max-width: 600px) {
+    .page { padding: 8px 6px; }
+    .frame { border-width: 3px; padding: 12px 2px; }
+    h2 { font-size: 15px; }
+    th { font-size: 12px; padding: 2px 0; }
+    td { font-size: 11px; padding: 2px 0; }
+  }
   @page { size: A4; margin: 6mm; }
   @media print {
     body { background: #fff; padding: 0; }
     .controls { display: none; }
     .page { padding: 2mm; min-height: 0; }
+    h2 { font-size: 24px; }
+    th { font-size: 20px; height: 12mm; }
+    td { font-size: 17px; height: 10.5mm; }
+    tfoot td { height: 14mm; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
 </style>
@@ -42,9 +58,12 @@
     <option value="1">من 6 إلى 20</option>
     <option value="2">من 21 إلى 5</option>
   </select>
-  <button onclick="printSheet()">طباعة / PDF</button>
-  <button onclick="printPrev()">المدة السابقة</button>
-  <button onclick="printNext()">المدة التالية</button>
+  <div class="nav">
+    <button onclick="move(-1)">المدة السابقة</button>
+    <button onclick="showCurrent()">المدة الحالية</button>
+    <button onclick="move(1)">المدة التالية</button>
+  </div>
+  <button class="print" onclick="window.print()">طباعة / PDF</button>
   <div style="width:100%;font-size:13px">اضغط على أي يوم لتغييره بين حضور وإجازة. الشهر المختار هو شهر بداية الفترة.</div>
 </div>
 
@@ -56,7 +75,7 @@
     <tbody id="rows"></tbody>
     <tfoot><tr><td></td><td></td><td></td><td id="tp"></td><td id="to"></td><td id="te"></td></tr></tfoot>
   </table>
-  <div class="sign"></div>
+  <div class="sign">التوقيع: ................................</div>
 </div></div>
 
 <script>
@@ -78,8 +97,21 @@ function build() {
   days = [];
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1))
     days.push({ date: new Date(d), off: d.getDay() === 5 }); // الجمعة اجازة
+  loadEdits();
   $('range').textContent = `من ${arDate(start)} الي ${arDate(end)}`;
   render();
+}
+
+// حفظ التعديلات اليدوية لكل فترة
+const editsKey = () => `edits:${$('month').value}:${$('period').value}`;
+function saveEdits() {
+  try { localStorage.setItem(editsKey(), JSON.stringify(days.map(x => x.off))); } catch (e) {}
+}
+function loadEdits() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(editsKey()));
+    if (saved) days.forEach((x, i) => x.off = saved[i]);
+  } catch (e) {}
 }
 
 function render() {
@@ -93,7 +125,7 @@ function render() {
      x.off ? '' : 'حضور', x.off ? 'اجازة' : '', x.off ? '' : 1]
       .forEach(v => tr.insertCell().textContent = v);
     tr.cells[2].dir = 'ltr';
-    tr.onclick = () => { x.off = !x.off; render(); };
+    tr.onclick = () => { x.off = !x.off; saveEdits(); render(); };
     $('rows').appendChild(tr);
   });
   const present = days.filter(x => !x.off).length;
@@ -102,38 +134,18 @@ function render() {
   $('te').textContent = present;
 }
 
-// رقم تسلسلي لكل فترة، وبنحفظ آخر فترة اتطبعت
-const KEY = 'lastPrintedPeriod';
+// رقم تسلسلي لكل فترة
 function selectedIndex() {
   const [y, m] = $('month').value.split('-').map(Number);
   return y * 24 + (m - 1) * 2 + Number($('period').value) - 1;
 }
-function printSheet() {
+// عرض الفترة اللي قبل أو بعد المعروضة
+function move(step) {
   if (!$('month').value) return;
-  try { localStorage.setItem(KEY, selectedIndex()); } catch (e) {}
-  window.print();
-}
-function printNext() {
-  let last = null;
-  try { last = localStorage.getItem(KEY); } catch (e) {}
-  if (last === null) showCurrent();   // أول مرة: الفترة الحالية
-  else {
-    const n = Number(last) + 1;
-    $('month').value = `${Math.floor(n / 24)}-${String(Math.floor((n % 24) / 2) + 1).padStart(2,'0')}`;
-    $('period').value = String(n % 2 + 1);
-    build();
-  }
-  printSheet();
-}
-
-// الفترة اللي قبل المعروضة، من غير ما تغير ترتيب "المدة التالية"
-function printPrev() {
-  if (!$('month').value) return;
-  const n = selectedIndex() - 1;
+  const n = selectedIndex() + step;
   $('month').value = `${Math.floor(n / 24)}-${String(Math.floor((n % 24) / 2) + 1).padStart(2,'0')}`;
   $('period').value = String(n % 2 + 1);
   build();
-  window.print();
 }
 
 // اختيار الفترة الحالية تلقائياً
