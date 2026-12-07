@@ -61,11 +61,11 @@
 
 <script>
 const DAYS = ['الاحد','الاثنين','الثلاثاء','الاربعاء','الخميس','الجمعة','السبت'];
-const EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const AR = ['يناير','فبراير','مارس','ابريل','مايو','يونيو','يوليو','اغسطس','سبتمبر','اكتوبر','نوفمبر','ديسمبر'];
 const $ = id => document.getElementById(id);
 let days = [];
 
+const numDate = d => `${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear()}`;
 const arDate = d => `${String(d.getDate()).padStart(2,'0')}-${AR[d.getMonth()]}-${d.getFullYear()}`;
 
 function build() {
@@ -74,6 +74,7 @@ function build() {
   const first = $('period').value === '1';
   const start = new Date(y, m - 1, first ? 6 : 21);
   const end = first ? new Date(y, m - 1, 20) : new Date(y, m, 5);
+  document.title = `MK ${numDate(end)}`; // اسم ملف الـ PDF
   days = [];
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1))
     days.push({ date: new Date(d), off: d.getDay() === 5 }); // الجمعة اجازة
@@ -88,9 +89,10 @@ function render() {
     const d = x.date;
     const tr = document.createElement('tr');
     if (x.off) tr.className = 'off';
-    [i + 1, DAYS[d.getDay()], `${d.getDate()}-${EN[d.getMonth()]}-${d.getFullYear()}`,
+    [i + 1, DAYS[d.getDay()], numDate(d),
      x.off ? '' : 'حضور', x.off ? 'اجازة' : '', x.off ? '' : 1]
       .forEach(v => tr.insertCell().textContent = v);
+    tr.cells[2].dir = 'ltr';
     tr.onclick = () => { x.off = !x.off; render(); };
     $('rows').appendChild(tr);
   });
